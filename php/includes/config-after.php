@@ -23,7 +23,7 @@ if ($CFG->dbtype == 'sqlsrv' || $CFG->dbtype == 'mssql') {
 }
 
 
-// Dynamic Dataroot Creation 
+// Dynamic Dataroot Creation
 if (!is_dir($CFG->dataroot)) {
     @mkdir($CFG->dataroot, $CFG->directorypermissions) && @chgrp($CFG->dataroot, 'www-data') && @chown($CFG->dataroot, 'www-data');
 }
@@ -244,6 +244,24 @@ if ($DOCKER_DEV->major_version > 18) {
 
 
 // wwwroot setup
+$canonical_wwwroot = (!empty($_SERVER['REQUEST_SCHEME']) ? $_SERVER['REQUEST_SCHEME'] : 'http') . '://';
+if ($DOCKER_DEV->is_multi_site) {
+    $canonical_wwwroot .= $DOCKER_DEV->site_name . '.';
+}
+$canonical_wwwroot .= 'totara' . PHP_MAJOR_VERSION . PHP_MINOR_VERSION;
+if ($DOCKER_DEV->xdebug_enabled) {
+    // The .debug host routes to the xdebug-enabled FPM pool (see nginx server.conf).
+    $canonical_wwwroot .= '.debug';
+}
+$canonical_wwwroot .= '.localhost';
+
+// Is this request arriving on a behat host? Behat keeps a plain, Docker-alias-resolvable host
+// (totara<ver>.behat) because the Selenium container cannot resolve a .localhost name.
+$behat_request = false;
+if (!empty($_SERVER['HTTP_HOST'])) {
+    $hostname_parts = explode('.', $_SERVER['HTTP_HOST']);
+    $behat_request = end($hostname_parts) === 'behat' || prev($hostname_parts) === 'behat';
+}
 
 // Matches URL with ngrok.app, ngrok-free.app, ngrok.dev, ngrok-free.dev or ngrok.pizza
 $ngrok_hostname_regex = '/\b(?:ngrok-free\.app|ngrok\.app|ngrok-free\.dev|ngrok\.dev|ngrok\.pizza)\b/';
@@ -255,16 +273,11 @@ if (!empty($_SERVER['HTTP_X_FORWARDED_HOST']) && preg_match($ngrok_hostname_rege
     // Request came via ngrok
     $_SERVER['HTTP_HOST'] = $_SERVER['HTTP_X_ORIGINAL_HOST'];
     $CFG->wwwroot = 'https://' . $_SERVER['HTTP_HOST'];
-} else if (!empty($_SERVER['HTTP_HOST']) && !empty($_SERVER['REQUEST_SCHEME'])) {
-    // accessing it locally via the web
+} else if ($behat_request && !empty($_SERVER['REQUEST_SCHEME'])) {
+    // Behat web request: answer as behat_wwwroot (which Selenium can resolve), preserving the
+    // prior behaviour of stripping the .behat suffix and keeping the legacy /<site>/server path.
     $CFG->wwwroot = $_SERVER['REQUEST_SCHEME'] . '://';
-
-    $hostname = $_SERVER['HTTP_HOST'];
-    $hostname_parts = explode('.', $hostname);
-    if (end($hostname_parts) === 'behat' || prev($hostname_parts) === 'behat') {
-        // redirect if using the behat URL
-        $hostname = str_replace('.behat', '', $hostname);
-    }
+    $hostname = str_replace('.behat', '', $_SERVER['HTTP_HOST']);
     $CFG->wwwroot .= $hostname;
 
     if ($DOCKER_DEV->is_multi_site && strpos($hostname, $DOCKER_DEV->site_name) === false) {
@@ -277,17 +290,8 @@ if (!empty($_SERVER['HTTP_X_FORWARDED_HOST']) && preg_match($ngrok_hostname_rege
         }
     }
 } else {
-    // accessing it via CLI
-    $CFG->wwwroot = 'http://totara' . PHP_MAJOR_VERSION . PHP_MINOR_VERSION;
-    if ($DOCKER_DEV->xdebug_enabled) {
-        $CFG->wwwroot .= '.debug';
-    }
-    if ($DOCKER_DEV->is_multi_site) {
-        $CFG->wwwroot .= '/' . $DOCKER_DEV->site_name;
-    }
-    if ($DOCKER_DEV->has_server_dir) {
-        $CFG->wwwroot .= '/server';
-    }
+    // Everything else — a local web request or the CLI/cron — uses the one canonical identity.
+    $CFG->wwwroot = $canonical_wwwroot;
 }
 
 
