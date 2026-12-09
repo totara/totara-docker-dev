@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.0](https://github.com/totara/totara-docker-dev/compare/v1.28.5...v1.29.0) (2026-12-09)
+
+
+### Build & CI
+
+* Only move :latest for release tags on master ([621b3c2](https://github.com/totara/totara-docker-dev/commit/621b3c28cd421e44180a42d6edb35ebfc4a28ba2))
+
 ## [1.28.5](https://github.com/totara/totara-docker-dev/compare/v1.28.4...v1.28.5) (2026-11-19)
 
 
