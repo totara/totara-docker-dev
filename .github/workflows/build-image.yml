@@ -18,10 +18,13 @@ on:
 
 # The build mode comes from the calling workflow's event:
 # * pull_request - build only, nothing is pushed
-# * workflow_dispatch on a branch - push :X.Y.Z from version.txt ahead of the release, but not :latest,
-#   so users on the current release don't pick up the new image early. Fails if vX.Y.Z is already tagged.
+# * workflow_dispatch on the release-please branch - push :X.Y.Z from version.txt ahead of the release,
+#   but not :latest, so users on the current release don't pick up the new image early. Fails if vX.Y.Z
+#   is already tagged, and on any other branch.
 # * push of tag vX.Y.Z, or workflow_dispatch on that tag - push :X.Y.Z, and :latest if vX.Y.Z is the
-#   newest tag. Rebuilding an older tag never moves :latest.
+#   newest release tag. The tagged commit has to be on master. Rebuilding an older tag never moves :latest.
+# A tag or dispatch runs the workflows as they are at that ref, so these checks only hold for refs that
+# have them. Keeping old commits out needs a tag ruleset, not this file.
 # When publishing, the build is skipped if :X.Y.Z already exists and was built from the same context
 # and workflows, so building ahead of the release means the release only has to move :latest.
 #
@@ -47,7 +50,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 1
+          # The full history, to check a release tag is on master
+          fetch-depth: 0
       - name: Work out the build mode and version
         id: mode
         run: |
@@ -62,12 +66,19 @@ jobs:
               ;;
             push|workflow_dispatch)
               if [[ "$GITHUB_REF" == "refs/tags/v$version" ]]; then
+                if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+                  echo "::error::$GITHUB_REF_NAME is not on master, only master is released"
+                  exit 1
+                fi
                 mode='release'
               elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
                 echo "::error::Tag $GITHUB_REF_NAME does not match version.txt ($version)"
                 exit 1
               elif [[ "$tag_exists" == "true" ]]; then
                 echo "::error::v$version is already released, run this on the release pull request branch instead"
+                exit 1
+              elif [[ "$GITHUB_REF" != "refs/heads/release-please--branches--master" ]]; then
+                echo "::error::Images are only built ahead of the release on the release pull request branch"
                 exit 1
               else
                 mode='prebuild'
@@ -80,7 +91,9 @@ jobs:
           esac
           latest=false
           if [[ "$mode" == "release" ]]; then
-            newest=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | sort -V | tail -n 1)
+            # Only plain vX.Y.Z tags are releases, so a stray tag like v1.2.3-4 can't block :latest
+            newest=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
             if [[ "$newest" == "v$version" ]]; then
               latest=true
             else
