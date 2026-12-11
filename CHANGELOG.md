@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.1](https://github.com/totara/totara-docker-dev/compare/v1.29.0...v1.29.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* Disable oh-my-zsh compfix so interactive shells don't pollute tdb output ([558e67e](https://github.com/totara/totara-docker-dev/commit/558e67e2be4bcf4e28f078a6b404726aadfa160f))
+
 ## [1.29.0](https://github.com/totara/totara-docker-dev/compare/v1.28.5...v1.29.0) (2026-12-09)
 
 
