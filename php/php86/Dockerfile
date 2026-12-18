@@ -1,3 +1,5 @@
+# The official 8.6 images are ZTS (thread-safe) only, unlike 8.5 and older, and the 8.6 nts variant has no
+# php-fpm. Extensions must be built for ZTS: an extension that does not support ZTS will not load.
 FROM php:8.6-fpm-bookworm
 
 ARG TIME_ZONE=Pacific/Auckland
@@ -47,11 +49,14 @@ RUN apt-get update \
         hunspell-en-gb \
         xmlstarlet \
         libtool \
-        bison
+        bison \
+        libonig-dev
 
 COPY --from=ghcr.io/php/pie:bin /pie /usr/bin/pie
 
+# The 8.6 base images no longer compile mbstring in, so it is built here.
 RUN docker-php-ext-install -j$(nproc) \
+        mbstring \
         zip \
         intl \
         soap \
@@ -86,33 +91,48 @@ RUN pie install igbinary/igbinary:3.2.17RC1
 # 3.5.x refuses to configure on PHP 8.6
 RUN pie install xdebug/xdebug:3.6.0alpha1
 
-# TODO: no release of these builds on PHP 8.6 yet. redis, memcached and excimer have fixes on their main
-# branches, so switch to the first release that includes them.
-# RUN pie install phpredis/phpredis:6.3.0
-# RUN pie install php-memcached/php-memcached:3.4.0
-# RUN pie install wikimedia/excimer:1.2.7
+# 6.4.0RC1 is the first redis release that builds on PHP 8.6
+RUN pie install phpredis/phpredis:6.4.0RC3
 
-# TODO: pcov 1.0.12 builds on PHP 8.6 but fails to load (undefined symbol: INI_BOOL), and master has no fix yet.
-# RUN pie install pecl/pcov:1.0.12
+# 1.2.8 is the first excimer release that builds on PHP 8.6
+RUN pie install wikimedia/excimer:1.2.8
 
-# TODO: imap and pspell do not build on PHP 8.6 and have no fix upstream yet. They have no official pie
-# package either, so build them from the pecl.php.net release tarballs once a fixed release is out.
-# imap needs: ./configure --with-kerberos --with-imap-ssl
-# RUN for package in imap-1.0.3 pspell-1.0.1; do \
-#         curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 10 \
-#             -o /tmp/$package.tgz "https://pecl.php.net/get/$package.tgz" \
-#         && mkdir /tmp/$package \
-#         && tar -xzf /tmp/$package.tgz -C /tmp/$package --strip-components=1 \
-#         && cd /tmp/$package \
-#         && phpize \
-#         && ./configure \
-#         && make -j$(nproc) \
-#         && make install \
-#         && cd / \
-#         && rm -rf /tmp/$package /tmp/$package.tgz \
-#         || exit 1; \
-#     done \
-#     && docker-php-ext-enable imap pspell
+# TODO: memcached 3.4.0 and pcov 1.0.12 do not work on PHP 8.6. The fixes are only on their main branches,
+# so these are pinned to commits from them. Switch to the first release that includes the fixes.
+RUN pie install php-memcached/php-memcached:dev-master#f9c47538335df2040a0c2fc2a838ca65e59084fa
+RUN pie install pecl/pcov:dev-develop#3795c08561d69ca7f55f693492de59a65a6a182d
+
+# TODO: imap 1.0.3 does not build on PHP 8.6. The fix is only on master, so this builds a pinned commit
+# from it. imap has no official pie package, so switch to the pecl.php.net tarball of the first release
+# that includes the fix.
+RUN commit=c441c79add125f5a01f88332805221edeebe47b0 \
+    && curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 10 \
+        -o /tmp/imap.tar.gz "https://github.com/php/pecl-mail-imap/archive/$commit.tar.gz" \
+    && mkdir /tmp/imap \
+    && tar -xzf /tmp/imap.tar.gz -C /tmp/imap --strip-components=1 \
+    && cd /tmp/imap \
+    && phpize \
+    && ./configure --with-kerberos --with-imap-ssl \
+    && make -j$(nproc) \
+    && make install \
+    && cd / \
+    && rm -rf /tmp/imap /tmp/imap.tar.gz \
+    && docker-php-ext-enable imap
+
+# TODO: pspell does not build on PHP 8.6 and has no fix upstream yet. It has no official pie package
+# either, so build it from the pecl.php.net release tarball once a fixed release is out.
+# RUN curl --fail --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 10 \
+#         -o /tmp/pspell.tgz "https://pecl.php.net/get/pspell-1.0.1.tgz" \
+#     && mkdir /tmp/pspell \
+#     && tar -xzf /tmp/pspell.tgz -C /tmp/pspell --strip-components=1 \
+#     && cd /tmp/pspell \
+#     && phpize \
+#     && ./configure \
+#     && make -j$(nproc) \
+#     && make install \
+#     && cd / \
+#     && rm -rf /tmp/pspell /tmp/pspell.tgz \
+#     && docker-php-ext-enable pspell
 
 # Install composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
