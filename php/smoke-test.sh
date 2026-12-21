@@ -26,6 +26,7 @@ for extension in \
     igbinary \
     intl \
     ldap \
+    mbstring \
     memcached \
     mysqli \
     pcov \
@@ -41,10 +42,8 @@ do
     check_php_extension "$extension"
 done
 
-if ! php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 5 ? 0 : 1);'; then
-    check_php_extension sqlsrv
-    check_php_extension pdo_sqlsrv
-fi
+check_php_extension sqlsrv
+check_php_extension pdo_sqlsrv
 
 check_locale en_US
 check_locale en_AU
