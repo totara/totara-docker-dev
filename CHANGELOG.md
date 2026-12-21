@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.30.0](https://github.com/totara/totara-docker-dev/compare/v1.29.1...v1.30.0) (2026-12-21)
+
+
+### Features
+
+* Promote Totara site and partner IDs to Prometheus labels ([70f7ffd](https://github.com/totara/totara-docker-dev/commit/70f7ffd0ca817d51a0132b36887e2701258dfdb7))
+
+
+### Bug Fixes
+
+* Build wwwroot deterministically from site name and PHP version ([32b2712](https://github.com/totara/totara-docker-dev/commit/32b2712662195d7b395e46394f9c8a419efd4c58))
+
 ## [1.29.1](https://github.com/totara/totara-docker-dev/compare/v1.29.0...v1.29.1) (2026-12-11)
 
 
